@@ -9,12 +9,12 @@ public final class AccessoryIdentity {
     private let publicKey: SecKey
 
     public convenience init(certificateChain: Data, leafCertificate: Data, privateKeyX963: Data) throws {
-        // 👇 核心修复：自动从证书提取公钥，并与私钥组装成苹果支持的 SEC1 DER 格式
+        // 👇 核心修复 1：智能修复 leaf.cer 的文本/二进制格式
+        let normalizedCert = Self.normalizePEM(leafCertificate)
         
-        // 1. 从 leafCertificate 提取公钥
-        guard let certificate = SecCertificateCreateWithData(nil, leafCertificate as CFData),
+        guard let certificate = SecCertificateCreateWithData(nil, normalizedCert as CFData),
               let publicKey = SecCertificateCopyKey(certificate) else {
-            throw ProtocolError.malformed("accessory identity encoding")
+            throw ProtocolError.malformed("accessory identity encoding (Leaf cert invalid)")
         }
         
         var error: Unmanaged<CFError>?
@@ -36,16 +36,18 @@ public final class AccessoryIdentity {
             throw ProtocolError.malformed("EC public key format")
         }
 
-        // 2. 提取私钥的 32 字节 D
-        let keyBytes = [UInt8](privateKeyX963)
+        // 👇 核心修复 2：智能修复 private.x963 的文本/二进制格式，并提取 32 字节
+        let normalizedKey = Self.normalizePEM(privateKeyX963)
+        let keyBytes = [UInt8](normalizedKey)
         let privD: [UInt8]
+        
         if keyBytes.count == 32 {
             privD = keyBytes
         } else {
-            // 如果是 PKCS#8，寻找 04 20 前缀提取
             var found = false
             var d: [UInt8] = []
             if keyBytes.count > 33 {
+                // 在 PKCS#8 中寻找 0x04, 0x20 (OCTET STRING, 长度 32)
                 for i in 0..<(keyBytes.count - 33) {
                     if keyBytes[i] == 0x04 && keyBytes[i+1] == 0x20 {
                         d = Array(keyBytes[(i+2)...(i+33)])
@@ -57,7 +59,7 @@ public final class AccessoryIdentity {
             if found {
                 privD = d
             } else {
-                throw ProtocolError.malformed("EC private key format")
+                throw ProtocolError.malformed("EC private key format (Cannot extract 32 bytes)")
             }
         }
         
@@ -83,7 +85,28 @@ public final class AccessoryIdentity {
             throw ProtocolError.malformed("EC private key creation from DER failed")
         }
         
-        try self.init(certificateChain: certificateChain, leafCertificate: leafCertificate, privateKey: key)
+        try self.init(certificateChain: certificateChain, leafCertificate: normalizedCert, privateKey: key)
+    }
+
+    // 👇 辅助函数：自动剥离 PEM 的文本外壳，转为纯二进制
+    private static func normalizePEM(_ data: Data) -> Data {
+        guard let string = String(data: data, encoding: .utf8) else { return data }
+        if string.contains("-----BEGIN") {
+            let stripped = string
+                .replacingOccurrences(of: "-----BEGIN CERTIFICATE-----", with: "")
+                .replacingOccurrences(of: "-----END CERTIFICATE-----", with: "")
+                .replacingOccurrences(of: "-----BEGIN PRIVATE KEY-----", with: "")
+                .replacingOccurrences(of: "-----END PRIVATE KEY-----", with: "")
+                .replacingOccurrences(of: "-----BEGIN EC PRIVATE KEY-----", with: "")
+                .replacingOccurrences(of: "-----END EC PRIVATE KEY-----", with: "")
+                .replacingOccurrences(of: "\r", with: "")
+                .replacingOccurrences(of: "\n", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if let decoded = Data(base64Encoded: stripped) {
+                return decoded
+            }
+        }
+        return data
     }
 
     public init(certificateChain: Data, leafCertificate: Data, privateKey: SecKey) throws {
