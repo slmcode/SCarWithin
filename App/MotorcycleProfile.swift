@@ -7,7 +7,7 @@ enum MotorcycleProfile: String, CaseIterable {
     // 1. 在这里新增豪爵枚举
     case haoJueUFR150
 
-    enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya }
+    enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, haoJue }
     var transport: Transport {
         switch self {
         case .koveInstrument: return .erya
@@ -15,6 +15,8 @@ enum MotorcycleProfile: String, CaseIterable {
         case .kove625X, .moriniXCape1200: return .yunmo
         case .kove450Rally, .kove800X: return .thinkerRide
         // 豪爵默认走 easyConn，这里不写也会走 default
+        // 2. 让豪爵走专属通道
+        case .haoJueUFR150: return .haoJue
         default: return .easyConn
         }
     }
