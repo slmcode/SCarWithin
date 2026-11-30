@@ -1611,7 +1611,14 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
     }
     private func loadIdentity() {
-        let importing = ProcessInfo.processInfo.arguments.contains("--import-mfi-identity")
+        // 👇 新增：检查手机 Documents 目录下是否有 IdentityImport 文件夹
+        let docURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let importDir = docURL.appendingPathComponent("IdentityImport")
+        let hasImportFolder = FileManager.default.fileExists(atPath: importDir.path)
+        
+        // 只要文件夹存在，或者带了启动参数，就强制触发导入
+        let importing = hasImportFolder || ProcessInfo.processInfo.arguments.contains("--import-mfi-identity")
+        
         do {
             if importing {
                 identity = try AccessoryIdentityStore.importFromDocuments()
@@ -1621,6 +1628,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 identity = keychainIdentity
                 log(CWL("已从 Keychain 载入 MFi 身份，ECDSA 自检通过"))
             } else {
+                // 顺便提一句，因为你打包时已经把文件塞进根目录了，这里也会去读根目录
                 identity = try AccessoryIdentityStore.loadFromBundle()
                 log(CWL("已从内置资源载入 MFi 身份，ECDSA 自检通过"))
             }
