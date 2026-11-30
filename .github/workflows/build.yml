@@ -17,7 +17,6 @@ jobs:
 
       - name: Build with xcodebuild
         run: |
-          # 改成寻找 TDSCarKit 工程
           if [ -d "TDSCarKit.xcworkspace" ]; then
             PROJECT="-workspace TDSCarKit.xcworkspace"
           elif [ -d "TDSCarKit.xcodeproj" ]; then
@@ -28,13 +27,12 @@ jobs:
             exit 1
           fi
           
-          # scheme 一般和工程名一样，这里改为 TDSCarKit
-          xcodebuild $PROJECT -scheme TDSCarKit -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO build
+          # 核心修改：在命令末尾加入了两个参数，强制允许 C 库的非模块化引入
+          xcodebuild $PROJECT -scheme TDSCarKit -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES=YES OTHER_CFLAGS="-Wno-error=non-modular-include-in-framework-module" build
 
       - name: Package IPA
         run: |
           mkdir Payload
-          # 寻找生成的 app 文件
           APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData -name "*.app" -path "*Release-iphoneos*" | head -n 1)
           echo "Found app at: $APP_PATH"
           cp -r "$APP_PATH" Payload/
