@@ -1,8 +1,6 @@
 import Foundation
 import Security
 
-/// Imports a local test identity once, then keeps it in this device's Keychain.
-/// It makes a best-effort attempt to remove the raw private-key staging file.
 enum AccessoryIdentityStore {
     private static let service = "local.tds.carkit.mfi-identity"
     private static let chainAccount = "certificate-chain"
@@ -17,8 +15,6 @@ enum AccessoryIdentityStore {
         return try AccessoryIdentity(certificateChain: chain, leafCertificate: leaf, privateKey: key)
     }
 
-    /// Loads an MFi identity bundled inside the app (certificate.p7b, leaf.cer, private.x963).
-    /// Used so a sideloaded build works without a per-device import step.
     static func loadFromBundle() throws -> AccessoryIdentity {
         guard let chainURL = Bundle.main.url(forResource: "certificate", withExtension: "p7b"),
               let leafURL = Bundle.main.url(forResource: "leaf", withExtension: "cer"),
@@ -29,6 +25,7 @@ enum AccessoryIdentityStore {
         let leaf = try readBounded(leafURL)
         var keyData = try readBounded(keyURL)
         defer { keyData.resetBytes(in: 0..<keyData.count) }
+        
         return try AccessoryIdentity(certificateChain: chain, leafCertificate: leaf, privateKeyX963: keyData)
     }
 
@@ -37,22 +34,23 @@ enum AccessoryIdentityStore {
         let chainURL = directory.appendingPathComponent("certificate.p7b")
         let leafURL = directory.appendingPathComponent("leaf.cer")
         let keyURL = directory.appendingPathComponent("private.x963")
-        defer { try? FileManager.default.removeItem(at: keyURL) }
+        
+        // 👇 删掉了原先删除文件的 defer，保留文件以便观察
 
         let chain = try readBounded(chainURL)
         let leaf = try readBounded(leafURL)
         var keyData = try readBounded(keyURL)
         defer { keyData.resetBytes(in: 0..<keyData.count) }
 
+        // 直接使用原始数据，不再截取
         _ = try AccessoryIdentity(certificateChain: chain, leafCertificate: leaf, privateKeyX963: keyData)
         do {
             try replacePrivateKey(keyData)
             try replaceData(chain, account: chainAccount)
             try replaceData(leaf, account: leafAccount)
             let identity = try load()
-            try? FileManager.default.removeItem(at: chainURL)
-            try? FileManager.default.removeItem(at: leafURL)
-            try? FileManager.default.removeItem(at: directory)
+            
+            // 👇 删掉了成功后的删除文件代码
             return identity
         } catch {
             deleteStoredIdentity()
@@ -95,8 +93,11 @@ enum AccessoryIdentityStore {
             kSecAttrKeySizeInBits: 256
         ]
         guard let key = SecKeyCreateWithData(representation as CFData, attributes as CFDictionary, &error) else {
-            if let error { throw error.takeRetainedValue() }
-            throw StoreError.invalidPrivateKey
+            if let error { 
+                // 将具体的错误打印到日志里
+                throw StoreError.invalidPrivateKey(String(describing: error.takeRetainedValue()))
+            }
+            throw StoreError.invalidPrivateKey("未知格式错误")
         }
         SecItemDelete(privateKeyQuery() as CFDictionary)
         var query = privateKeyQuery()
@@ -113,7 +114,7 @@ enum AccessoryIdentityStore {
         let status = SecItemCopyMatching(query as CFDictionary, &value)
         guard status != errSecItemNotFound else { throw StoreError.identityMissing }
         try requireSuccess(status)
-        guard let key = value as! SecKey? else { throw StoreError.invalidPrivateKey }
+        guard let key = value as! SecKey? else { throw StoreError.invalidPrivateKey("读取 Keychain 失败") }
         return key
     }
 
@@ -163,7 +164,7 @@ enum AccessoryIdentityStore {
         case documentsUnavailable
         case identityMissing
         case invalidStagingFile(String)
-        case invalidPrivateKey
+        case invalidPrivateKey(String)
         case invalidStoredIdentity
         case keychain(OSStatus)
 
@@ -172,7 +173,7 @@ enum AccessoryIdentityStore {
             case .documentsUnavailable: return CWL("App 的 Documents 目录不可用")
             case .identityMissing: return CWL("Keychain 中未存储 MFi 身份")
             case .invalidStagingFile(let name): return CWL("身份导入文件缺失或无效：{1}", [String(describing: name)])
-            case .invalidPrivateKey: return CWL("导入的 P-256 私钥无效")
+            case .invalidPrivateKey(let msg): return CWL("导入的私钥无效：{1}", [String(describing: msg)])
             case .invalidStoredIdentity: return CWL("已存储的 MFi 身份无效")
             case .keychain(let status):
                 return (SecCopyErrorMessageString(status, nil) as String?) ?? CWL("Keychain 错误 {1}", [String(describing: status)])
