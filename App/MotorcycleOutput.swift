@@ -60,6 +60,10 @@ final class MotorcycleOutput {
         private let yunmo: YunmoConnection?
         private let thinker: ThinkerRideConnection?
         private let shouqu: ShouquConnection?
+        
+        // 1. 新增豪爵属性
+        private let haoJue: HaojueConnection?
+
         private let localAddress: String
         private let targetAddress: String
         private let device: UUID?
@@ -86,6 +90,10 @@ final class MotorcycleOutput {
             self.yunmo = profile.transport == .yunmo ? YunmoConnection(log: onLog) : nil
             self.thinker = profile.transport == .thinkerRide ? ThinkerRideConnection(profile: profile, log: onLog) : nil
             self.shouqu = profile.transport == .shouqu ? ShouquConnection(local: localAddress, target: targetAddress, log: onLog) : nil
+            
+            // 2. 初始化豪爵
+            self.haoJue = profile == .haoJueUFR150 ? HaojueConnection(local: localAddress, target: targetAddress, log: onLog) : nil
+            
             self.onState = onState
             self.onLog = onLog
             self.requestKeyframe = requestKeyframe
@@ -100,6 +108,10 @@ final class MotorcycleOutput {
                     else if let shouqu { size = try shouqu.start() }
                     else if let yunmo { size = try yunmo.start(local: localAddress, target: targetAddress) }
                     else if let thinker, let device { size = try thinker.start(local: localAddress, target: targetAddress, device: device) }
+                    
+                    // 3. 启动豪爵连接
+                    else if let haoJue { size = try haoJue.start() }
+                    
                     else { throw ConfigurationError(CWL("请先扫描并选择仪表蓝牙。")) }
                     guard active else { return }
                     encodeWidth = size.0; encodeHeight = size.1
@@ -107,7 +119,7 @@ final class MotorcycleOutput {
                     var first = true
                     var nextFrame = ProcessInfo.processInfo.systemUptime
                     while active {
-                        try erya?.checkHealth(); try yunmo?.checkHealth(); try thinker?.checkHealth(); try shouqu?.checkHealth()
+                        try erya?.checkHealth(); try yunmo?.checkHealth(); try thinker?.checkHealth(); try shouqu?.checkHealth(); try haoJue?.checkHealth()
                         let ready = queue.sync { latest != nil }
                         if !ready { Thread.sleep(forTimeInterval: 0.05); continue }
                         let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
@@ -148,11 +160,19 @@ final class MotorcycleOutput {
                             }
                             guard let recovered else { throw TailingError.timeout("等待 H.264 编码画面") }
                             try thinker?.send(recovered.data)
+                            
+                            // 4. 发送恢复帧给豪爵
+                            haoJue?.send(recovered.data)
+                            
                             first = false
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                             continue
                         }
                         try thinker?.send(result.data)
+                        
+                        // 4. 发送正常帧给豪爵
+                        haoJue?.send(result.data)
+                        
                         first = false
                         report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                     }
@@ -162,14 +182,22 @@ final class MotorcycleOutput {
                         report("\(profile.title)连接失败：\(error.localizedDescription)")
                     }
                 }
-                erya?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
+                
+                // 5. 退出时清理豪爵连接
+                erya?.close(); yunmo?.close(); thinker?.close(); shouqu?.close(); haoJue?.close()
+                
                 queue.async { [self] in close() }
             }
         }
 
         private var active: Bool { lock.withLock { !cancelled } }
 
-        func cancel() { lock.withLock { cancelled = true }; erya?.close(); yunmo?.close(); thinker?.close(); shouqu?.close() }
+        func cancel() { 
+            lock.withLock { cancelled = true }; 
+            
+            // 5. 取消时清理豪爵连接
+            erya?.close(); yunmo?.close(); thinker?.close(); shouqu?.close(); haoJue?.close()
+        }
 
         func append(_ data: Data, keyframe: Bool) {
             let (accepted, needsKeyframe) = lock.withLock {
@@ -311,7 +339,10 @@ final class MotorcycleOutput {
 
         func close() {
             lock.withLock { acceptingFrames = false }
-            erya?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
+            
+            // 5. 彻底关闭时清理豪爵连接
+            erya?.close(); yunmo?.close(); thinker?.close(); shouqu?.close(); haoJue?.close()
+            
             decoder?.invalidate()
             decoder = nil
             encoder?.invalidate()
