@@ -9,9 +9,7 @@ public final class AccessoryIdentity {
     private let publicKey: SecKey
 
     public convenience init(certificateChain: Data, leafCertificate: Data, privateKeyX963: Data) throws {
-        guard privateKeyX963.count == 97 else {
-            throw ProtocolError.malformed("accessory identity encoding")
-        }
+       
         var error: Unmanaged<CFError>?
         let attributes: [CFString: Any] = [
             kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom,
