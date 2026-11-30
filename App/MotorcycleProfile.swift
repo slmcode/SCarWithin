@@ -4,6 +4,8 @@ import Foundation
 enum MotorcycleProfile: String, CaseIterable {
     case cfmoto700MT, cfmoto800MT, cfmoto675SRR, benelliTRK, vogeDS800X, zontes368E, zontes368G, zontes703RR, qjSRT550
     case kove625X, moriniXCape1200, kove450Rally, kove800X, shouqu, koveInstrument
+    // 1. 在这里新增豪爵枚举
+    case haoJueUFR150
 
     enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya }
     var transport: Transport {
@@ -12,30 +14,57 @@ enum MotorcycleProfile: String, CaseIterable {
         case .shouqu: return .shouqu
         case .kove625X, .moriniXCape1200: return .yunmo
         case .kove450Rally, .kove800X: return .thinkerRide
+        // 豪爵默认走 easyConn，这里不写也会走 default
         default: return .easyConn
         }
     }
+    
     var title: String {
         let names: [Self: String] = [
             .cfmoto700MT: "春风 700MT-ADV", .cfmoto800MT: "春风 800MT", .cfmoto675SRR: "春风 675SRR",
             .benelliTRK: "贝纳利 TRK 502/702/702X", .vogeDS800X: "无极 DS800X", .zontes368E: "升仕 368E",
             .zontes368G: "升仕 368G", .zontes703RR: "升仕 703RR", .qjSRT550: "钱江 SRT550",
             .kove625X: "凯越 625X", .moriniXCape1200: "摩托莫里尼 X-Cape 1200",
-            .kove450Rally: "凯越 450 Rally", .kove800X: "凯越 800X", .shouqu: "首驱 480×208", .koveInstrument: "凯越仪表"]
+            .kove450Rally: "凯越 450 Rally", .kove800X: "凯越 800X", .shouqu: "首驱 480×208", .koveInstrument: "凯越仪表",
+            // 2. 添加豪爵显示名称
+            .haoJueUFR150: "豪爵 UFR150"
+        ]
         return CWL(names[self]!)
     }
-    var menuTitle: String { self == .shouqu ? title : title + CWL("（实验）") }
+    
+    // 3. 修改菜单标题：让豪爵和首驱一样，不显示“（实验）”后缀
+    var menuTitle: String { (self == .shouqu || self == .haoJueUFR150) ? title : title + CWL("（实验）") }
+    
     var width: Int {
-        switch self { case .shouqu: return 960; case .kove625X, .koveInstrument: return 640; case .moriniXCape1200: return 1024
-        case .kove450Rally: return 1280; case .kove800X: return 600; default: return 1280 }
+        switch self { 
+        case .shouqu: return 960
+        case .kove625X, .koveInstrument: return 640
+        case .moriniXCape1200: return 1024
+        case .kove450Rally: return 1280
+        case .kove800X: return 600
+        // 4. 添加豪爵宽度 800
+        case .haoJueUFR150: return 800 
+        default: return 1280 
+        }
     }
+    
     var height: Int {
-        switch self { case .shouqu: return 416; case .kove625X, .koveInstrument: return 480; case .moriniXCape1200: return 464
-        case .kove450Rally: return 640; case .kove800X: return 1024; default: return 720 }
+        switch self { 
+        case .shouqu: return 416
+        case .kove625X, .koveInstrument: return 480
+        case .moriniXCape1200: return 464
+        case .kove450Rally: return 640
+        case .kove800X: return 1024
+        // 5. 添加豪爵高度 384
+        case .haoJueUFR150: return 384
+        default: return 720 
+        }
     }
+    
     var fps: Int { transport == .shouqu ? 5 : (transport == .yunmo || transport == .erya) ? 10 : 30 }
     var defaultAddress: String { transport == .yunmo ? "192.168.4.1" : "" }
     var byteCatBLE: Bool { self == .kove450Rally }
+    
     var detail: String {
         switch transport {
         case .erya: return CWL("Erya · JPEG · 目标 10 FPS · 尺寸由仪表协商")
@@ -45,8 +74,15 @@ enum MotorcycleProfile: String, CaseIterable {
         case .thinkerRide: return "ThinkerRide · H.264 · \(width)×\(height) · 30 FPS"
         }
     }
+    
     var instructions: String {
         var text = self == .shouqu ? CWL("首驱 480×208 已收到实车投屏成功反馈。先让 iPhone 加入仪表 Wi-Fi，启动仪表互联页面，再在这里启动 CarPlay。声音沿用 iPhone 或蓝牙。") : CWL("此车型尚未通过 CarWithin 实车验证。先让 iPhone 加入仪表 Wi-Fi，启动仪表互联页面，再在这里启动 CarPlay。声音沿用 iPhone 或蓝牙。")
+        
+        // 6. 给豪爵添加专属说明
+        if self == .haoJueUFR150 {
+            text = CWL("豪爵 UFR150 已适配 PXC 协议。请确保 iPhone 已连接摩托车 Wi-Fi（DIRECT-go-HJ-Sync-9123DB），启动仪表互联页面，再在此启动 CarPlay。")
+        }
+        
         if self == .koveInstrument {
             text += "\n" + CWL("适用于官方凯越 App 的 Wi-Fi 仪表方案，尚未确认具体车型。先手动加入仪表 Wi-Fi，IP 与端口按仪表二维码填写；默认画面端口 11111、控制端口 11113。仅支持 JPEG 420，暂不包含蓝牙配网、二维码扫描和车把控制。测试后请导出诊断日志，并反馈车型、仪表固件及官方 App 是否能投屏。")
         }
@@ -59,6 +95,7 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .zontes368G || self == .zontes703RR || self == .kove800X { text += "\n" + CWL("上游仍有部分功能或车型兼容性未确认，车把控制尚未接入。") }
         return text
     }
+    
     var pxcProfile: CfmotoProfile {
         .init(width: width, height: height, fps: 30, bitrate: 3_500_000, label: title, discoversEasyConn: true)
     }
