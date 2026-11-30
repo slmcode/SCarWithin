@@ -74,6 +74,7 @@ enum MotorcycleProfile: String, CaseIterable {
         case .easyConn: return CWL("EasyConn / PXC · H.264 · 尺寸由仪表协商")
         case .yunmo: return CWL("Yunmo · JPEG · 目标 10 FPS · 尺寸由仪表协商")
         case .thinkerRide: return "ThinkerRide · H.264 · \(width)×\(height) · 30 FPS"
+        case .haoJue: return CWL("豪爵 · PXC · H.264 · 800×384 · 30 FPS")
         }
     }
     
