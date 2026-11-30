@@ -491,10 +491,10 @@ final class HaojueConnection {
                 }
             case 16:
                 var pkt = f8(cmd: 17)
-                // 修复1：不能直接对只读属性取地址，需要先用 var 存储
-                var mode: UInt32 = 2.littleEndian
-                var w: UInt16 = 800.littleEndian
-                var h: UInt16 = 384.littleEndian
+                // 修复：明确告诉编译器这里的字面量是 UInt32 和 UInt16
+                var mode: UInt32 = UInt32(2).littleEndian
+                var w: UInt16 = UInt16(800).littleEndian
+                var h: UInt16 = UInt16(384).littleEndian
                 pkt.append(withUnsafeBytes(of: &mode) { Data($0) })
                 pkt.append(withUnsafeBytes(of: &w) { Data($0) })
                 pkt.append(withUnsafeBytes(of: &h) { Data($0) })
@@ -580,7 +580,6 @@ final class HaojueConnection {
         return data.withUnsafeBytes { ptr in
             var sent = 0
             while sent < data.count {
-                // 修复2：因为类里也有个 send 方法，必须加 Darwin. 告诉编译器调用系统 C 函数
                 let n = Darwin.send(socket, ptr.baseAddress!.advanced(by: sent), data.count - sent, 0)
                 if n <= 0 { return false }
                 sent += n
