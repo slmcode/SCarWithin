@@ -1,6 +1,8 @@
 import Foundation
 import Security
 
+/// Imports a local test identity once, then keeps it in this device's Keychain.
+/// It makes a best-effort attempt to remove the raw private-key staging file.
 enum AccessoryIdentityStore {
     private static let service = "local.tds.carkit.mfi-identity"
     private static let chainAccount = "certificate-chain"
@@ -15,6 +17,8 @@ enum AccessoryIdentityStore {
         return try AccessoryIdentity(certificateChain: chain, leafCertificate: leaf, privateKey: key)
     }
 
+    /// Loads an MFi identity bundled inside the app (certificate.p7b, leaf.cer, private.x963).
+    /// Used so a sideloaded build works without a per-device import step.
     static func loadFromBundle() throws -> AccessoryIdentity {
         guard let chainURL = Bundle.main.url(forResource: "certificate", withExtension: "p7b"),
               let leafURL = Bundle.main.url(forResource: "leaf", withExtension: "cer"),
@@ -33,7 +37,7 @@ enum AccessoryIdentityStore {
         let chainURL = directory.appendingPathComponent("certificate.p7b")
         let leafURL = directory.appendingPathComponent("leaf.cer")
         let keyURL = directory.appendingPathComponent("private.x963")
-        // 不去删除文件，留着方便你确认
+        defer { try? FileManager.default.removeItem(at: keyURL) }
 
         let chain = try readBounded(chainURL)
         let leaf = try readBounded(leafURL)
@@ -46,6 +50,9 @@ enum AccessoryIdentityStore {
             try replaceData(chain, account: chainAccount)
             try replaceData(leaf, account: leafAccount)
             let identity = try load()
+            try? FileManager.default.removeItem(at: chainURL)
+            try? FileManager.default.removeItem(at: leafURL)
+            try? FileManager.default.removeItem(at: directory)
             return identity
         } catch {
             deleteStoredIdentity()
