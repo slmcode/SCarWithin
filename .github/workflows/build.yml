@@ -7,8 +7,7 @@ on:
 
 jobs:
   build:
-    # 改为 macos-13，使用稳定的 Intel 架构服务器
-    runs-on: macos-latest
+    runs-on: macos-13
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -18,21 +17,26 @@ jobs:
 
       - name: Build with xcodebuild
         run: |
-          if [ -d "App.xcworkspace" ]; then
-            PROJECT="-workspace App.xcworkspace"
-          elif [ -d "App.xcodeproj" ]; then
-            PROJECT="-project App.xcodeproj"
+          # 改成寻找 TDSCarKit 工程
+          if [ -d "TDSCarKit.xcworkspace" ]; then
+            PROJECT="-workspace TDSCarKit.xcworkspace"
+          elif [ -d "TDSCarKit.xcodeproj" ]; then
+            PROJECT="-project TDSCarKit.xcodeproj"
           else
             echo "未找到 Xcode 项目文件"
             ls -la
             exit 1
           fi
-          xcodebuild $PROJECT -scheme App -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO build
+          
+          # scheme 一般和工程名一样，这里改为 TDSCarKit
+          xcodebuild $PROJECT -scheme TDSCarKit -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO build
 
       - name: Package IPA
         run: |
           mkdir Payload
-          APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData -name "App.app" -path "*Release-iphoneos*" | head -n 1)
+          # 寻找生成的 app 文件
+          APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData -name "*.app" -path "*Release-iphoneos*" | head -n 1)
+          echo "Found app at: $APP_PATH"
           cp -r "$APP_PATH" Payload/
           zip -r CarWithin_Haojue.ipa Payload
 
