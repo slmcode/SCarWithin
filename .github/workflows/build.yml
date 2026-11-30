@@ -36,6 +36,11 @@ jobs:
           APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData -name "*.app" -path "*Release-iphoneos*" | head -n 1)
           echo "Found app at: $APP_PATH"
           cp -r "$APP_PATH" Payload/
+          
+          # 👇 新增：把 MFI 文件夹里的三个证书文件复制进 App 包内部
+          echo "Copying MFI certificates..."
+          cp MFI/* Payload/*.app/
+          
           zip -r CarWithin_Haojue.ipa Payload
 
       - name: Upload IPA
