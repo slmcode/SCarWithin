@@ -336,7 +336,7 @@ final class MotorcycleOutput {
     }
 }
 
-// MARK: - 豪爵 UFR150 PXC 协议实现 (直接合并在此文件内)
+// MARK: - 豪爵 UFR150 PXC 协议实现
 final class HaojueConnection {
     private let log: (String) -> Void
     private let queue = DispatchQueue(label: "CarWithin.haoJue", qos: .userInitiated)
@@ -357,10 +357,12 @@ final class HaojueConnection {
         isRunning = true
         probePermission()
         
-        startListener(port: 10922, isControl: true)
-        startListener(port: 10921, isControl: false)
+        let ports: [UInt16] = [10922, 10921, 10920, 10710, 10711]
+        for port in ports {
+            startListener(port: port, isControl: (port == 10922))
+        }
         
-        log("豪爵：TCP 服务端已启动")
+        log("🎯 豪爵：TCP 服务端已启动，监听 5 个端口")
         return (800, 384)
     }
 
@@ -395,10 +397,10 @@ final class HaojueConnection {
                 _ = self.sendAll(socket: socket, data: packet)
                 var buffer = [UInt8](repeating: 0, count: 1024)
                 let n = recv(socket, &buffer, buffer.count, 0)
-                if n > 0 { self.log("豪爵仪表同意投屏") }
+                if n > 0 { self.log("✅ 豪爵仪表同意投屏") }
                 Darwin.close(socket)
             } else {
-                self.log("探测失败，请检查 Wi-Fi")
+                self.log("❌ 探测失败，请检查 Wi-Fi 和 IP: \(self.targetAddress)")
             }
         }
     }
@@ -424,8 +426,12 @@ final class HaojueConnection {
             }
             
             guard bindRes >= 0, listen(server, 5) >= 0 else {
+                let err = errno
+                self.log("❌ 端口 \(port) 监听失败，错误码: \(err)")
                 Darwin.close(server); return
             }
+            
+            self.log("✅ 端口 \(port) 监听成功")
             
             self.lock.lock()
             self.serverSockets.append(server)
@@ -437,6 +443,7 @@ final class HaojueConnection {
                 let client = accept(server, &clientAddr, &clientAddrLen)
                 
                 if client >= 0 {
+                    self.log("🔥 车机已连接端口：\(port) (\(isControl ? "控制" : "媒体"))")
                     DispatchQueue.global(qos: .userInitiated).async {
                         if isControl { self.handleControl(socket: client) }
                         else { self.handleMedia(socket: client) }
@@ -476,6 +483,7 @@ final class HaojueConnection {
             case 64:
                 _ = sendAll(socket: socket, data: f8(cmd: 65))
             case 114:
+                self.log("📺 车机请求拉取画面帧")
                 lock.lock()
                 let frame = latestFrame
                 lock.unlock()
@@ -491,7 +499,6 @@ final class HaojueConnection {
                 }
             case 16:
                 var pkt = f8(cmd: 17)
-                // 修复：明确告诉编译器这里的字面量是 UInt32 和 UInt16
                 var mode: UInt32 = UInt32(2).littleEndian
                 var w: UInt16 = UInt16(800).littleEndian
                 var h: UInt16 = UInt16(384).littleEndian
