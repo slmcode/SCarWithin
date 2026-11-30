@@ -8,7 +8,7 @@ on:
 jobs:
   build:
     # 改为 macos-13，使用稳定的 Intel 架构服务器
-    runs-on: macos-13
+    runs-on: macos-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
